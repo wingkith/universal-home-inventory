@@ -5,6 +5,6 @@
  * inside the app's Settings / Connection panel (saved in browser localStorage).
  */
 window.UHI_CONFIG = {
-  gasApiUrl: '__GAS_API_URL__',
-  googleClientId: '__GOOGLE_CLIENT_ID__',
+  gasApiUrl: 'https://script.google.com/macros/s/AKfycbx673030jRCrZ-Z1LO7OfLQFQHa9HPbgNeV85KWFkN-1e5bWsr7_8u4GYx45UBgPfozxA/exec',
+  googleClientId: '598869104212-jdh35niuid096hool92mp53ivmcp4275.apps.googleusercontent.com',
 };
