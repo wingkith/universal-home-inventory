@@ -4,6 +4,8 @@
  */
 
 import {
+  applyConfigFromUrlHash,
+  buildMagicSetupUrl,
   callApi,
   clearSession,
   flushOfflineQueue,
@@ -336,7 +338,8 @@ function mountGoogleSignInButton() {
   if (!host || !googleClientId || !gasApiUrl) return;
 
   const initGsi = () => {
-    if (!window.google?.accounts?.id) return;
+    const liveHost = document.getElementById('gsi-button-host');
+    if (!liveHost || !window.google?.accounts?.id) return;
     window.google.accounts.id.initialize({
       client_id: googleClientId,
       callback: async (resp) => {
@@ -356,13 +359,13 @@ function mountGoogleSignInButton() {
         }
       },
     });
-    host.innerHTML = '';
-    window.google.accounts.id.renderButton(host, {
-      theme: 'outline',
+    liveHost.innerHTML = '';
+    window.google.accounts.id.renderButton(liveHost, {
+      theme: store.theme.effective === 'dark' ? 'filled_black' : 'outline',
       size: 'large',
       shape: 'pill',
       text: 'signin_with',
-      width: 320,
+      width: 300,
       locale: 'zh_HK',
     });
   };
@@ -372,15 +375,16 @@ function mountGoogleSignInButton() {
     return;
   }
 
-  if (!document.getElementById('gsi-client-script')) {
-    const script = document.createElement('script');
+  let script = document.getElementById('gsi-client-script');
+  if (!script) {
+    script = document.createElement('script');
     script.id = 'gsi-client-script';
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
     script.defer = true;
-    script.onload = initGsi;
     document.head.appendChild(script);
   }
+  script.addEventListener('load', initGsi, { once: true });
 }
 
 /* ======================== VIEW RENDERERS ======================== */
@@ -389,6 +393,20 @@ function renderLoginScreen() {
   const cfg = getRuntimeConfig();
   const isConfigured = !!(cfg.gasApiUrl && cfg.googleClientId);
   const isDark = store.theme.effective === 'dark';
+
+  const configFormHtml = `
+    <form id="login-config-form" style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:var(--radius-md);background:var(--bg-canvas);border:1px solid var(--border-hairline);">
+      <div class="field-group">
+        <label class="field-label" for="cfg-gas-url">GAS Web App API 網址</label>
+        <input id="cfg-gas-url" class="field-input" name="gasApiUrl" required placeholder="https://script.google.com/macros/s/.../exec" value="${esc(cfg.gasApiUrl)}" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="cfg-client-id">Google OAuth 2.0 Web Client ID</label>
+        <input id="cfg-client-id" class="field-input" name="googleClientId" required placeholder="xxxx.apps.googleusercontent.com" value="${esc(cfg.googleClientId)}" />
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">儲存設定並前往 Google 登入</button>
+    </form>
+  `;
 
   return `
     <main class="login-shell">
@@ -416,53 +434,60 @@ function renderLoginScreen() {
         ${
           isConfigured
             ? `
-              <div style="display:flex;flex-direction:column;gap:10px;">
-                <p style="margin:0;font-size:0.875rem;color:var(--text-secondary);">
-                  請以授權 Google 帳號登入（支援雙帳號明確切換，不再受 GAS 多帳號衝突影響）：
+              <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:6px 0;">
+                <span class="tag ok">${icon('check', 13)} 已記憶連線設定・無需重複填寫</span>
+                <p style="margin:0;font-size:0.875rem;color:var(--text-secondary);text-align:center;">
+                  請直接以授權 Google 帳號登入：
                 </p>
-                <div id="gsi-button-host" class="gsi-host"></div>
+                ${
+                  store.syncing
+                    ? `<div class="notice-box" style="width:100%;text-align:center;">正在驗證授權並同步屋企存貨…</div>`
+                    : `<div id="gsi-button-host" class="gsi-host"></div>`
+                }
               </div>
+
+              <div style="text-align:center;padding-top:4px;border-top:1px solid var(--border-subtle);">
+                <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-login-config" style="font-size:0.76rem;color:var(--text-muted);">
+                  ${store.showConfigPanel ? '收合進階選項' : '更改連線設定 ／ 示範模式'}
+                </button>
+              </div>
+
+              ${
+                store.showConfigPanel
+                  ? `
+                    ${configFormHtml}
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                      <button type="button" class="btn btn-soft btn-sm" data-action="enter-demo" data-role="admin">
+                        ${icon('sparkles', 14)} 示範模式（Admin）
+                      </button>
+                      <button type="button" class="btn btn-sm" data-action="enter-demo" data-role="readonly">
+                        示範模式（唯讀）
+                      </button>
+                    </div>
+                  `
+                  : ''
+              }
             `
             : `
               <div class="notice-box">
-                <strong>尚未連接你的 Google Sheet 後端</strong><br/>
-                請點下方「設定 GAS API 與 Google Client ID」填入部署後的網址即可啟用正式同步；或先進入<strong>展示預覽模式</strong>體驗全部 v2.0 功能。
+                <strong>首次使用此裝置</strong><br/>
+                只需填寫一次 GAS API 網址與 Google Client ID（或打開另一位分享嘅免設定連結），之後每次登入都會直接跳過此步驟。
+              </div>
+
+              ${configFormHtml}
+
+              <div class="divider">或者先試用新版功能</div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <button type="button" class="btn btn-soft" data-action="enter-demo" data-role="admin">
+                  ${icon('sparkles', 15)} 示範模式（Admin）
+                </button>
+                <button type="button" class="btn" data-action="enter-demo" data-role="readonly">
+                  示範模式（唯讀）
+                </button>
               </div>
             `
         }
-
-        <button type="button" class="btn" data-action="toggle-login-config">
-          ${icon('settings', 16)} ${store.showConfigPanel ? '收合連線設定' : '設定 GAS API 與 Google Client ID'}
-        </button>
-
-        ${
-          store.showConfigPanel
-            ? `
-              <form id="login-config-form" style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:var(--radius-md);background:var(--bg-canvas);border:1px solid var(--border-hairline);">
-                <div class="field-group">
-                  <label class="field-label" for="cfg-gas-url">GAS Web App API 網址</label>
-                  <input id="cfg-gas-url" class="field-input" name="gasApiUrl" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(cfg.gasApiUrl)}" />
-                </div>
-                <div class="field-group">
-                  <label class="field-label" for="cfg-client-id">Google OAuth 2.0 Web Client ID</label>
-                  <input id="cfg-client-id" class="field-input" name="googleClientId" placeholder="xxxx.apps.googleusercontent.com" value="${esc(cfg.googleClientId)}" />
-                </div>
-                <button type="submit" class="btn btn-primary btn-sm">儲存並啟用 Google 登入</button>
-              </form>
-            `
-            : ''
-        }
-
-        <div class="divider">或者先試用新版功能</div>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button type="button" class="btn btn-soft" data-action="enter-demo" data-role="admin">
-            ${icon('sparkles', 15)} 示範模式（Admin）
-          </button>
-          <button type="button" class="btn" data-action="enter-demo" data-role="readonly">
-            示範模式（唯讀）
-          </button>
-        </div>
       </section>
     </main>
     ${store.modal?.type === 'appearance' ? renderAppearanceModal(store.theme, THEME_MODES, COLOR_SCHEMES) : ''}
@@ -1170,6 +1195,11 @@ function renderSettingsView() {
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button type="submit" class="btn btn-soft">更新連線設定</button>
           ${
+            cfg.gasApiUrl && cfg.googleClientId
+              ? `<button type="button" class="btn btn-primary" data-action="copy-magic-link">${icon('sparkles', 15)} 複製免設定登入連結（給另一位／新裝置）</button>`
+              : ''
+          }
+          ${
             mode === 'demo'
               ? `<button type="button" class="btn" data-action="reset-demo">重設示範資料</button>`
               : `<button type="button" class="btn" data-action="run-migrate" ${!admin ? 'disabled' : ''}>執行 v2.0 欄位檢查／升級</button>`
@@ -1395,6 +1425,16 @@ function bindEvents() {
         const found = COLOR_SCHEMES.find((s) => s.id === nextScheme);
         render();
         if (found) showToast(`已套用「${found.label}」配色主題`, { duration: 2200 });
+      } else if (act === 'copy-magic-link') {
+        const url = buildMagicSetupUrl();
+        if (!url) {
+          showToast('請先填妥 GAS 網址與 Client ID');
+        } else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url);
+          showToast('已複製免設定登入連結！傳給另一位或在新手機打開即可直接 Google 登入');
+        } else {
+          window.prompt('請複製以下免設定登入連結：', url);
+        }
       } else if (act === 'toggle-login-config') {
         store.showConfigPanel = !store.showConfigPanel;
         render();
@@ -1736,6 +1776,9 @@ function render() {
 /* ======================== BOOTSTRAP & PWA LIFECYCLE ======================== */
 
 async function bootstrap() {
+  // Auto-apply one-click setup link (#setup=...) if opened on a new device / 2nd user
+  const importedFromLink = applyConfigFromUrlHash();
+
   // Register PWA Service Worker
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1810,6 +1853,9 @@ async function bootstrap() {
   }
 
   render();
+  if (importedFromLink) {
+    showToast('已自動套用連線設定，以後無需再填，直接按 Google 登入即可！');
+  }
 }
 
 bootstrap();

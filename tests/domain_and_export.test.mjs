@@ -182,3 +182,18 @@ test('theme preferences normalize modes and validate all 5 colour schemes', asyn
   assert.equal(resolveEffectiveMode('dark', false), 'dark');
 });
 
+test('magic setup link payload encodes and decodes GAS URL + Client ID cleanly', async () => {
+  const { encodeSetupPayload, decodeSetupPayload } = await import('../docs/src/lib/api.js');
+  const encoded = encodeSetupPayload({
+    gasApiUrl: 'https://script.google.com/macros/s/DEMO/exec',
+    googleClientId: '12345.apps.googleusercontent.com',
+  });
+  assert.match(encoded, /^[A-Za-z0-9_-]+$/);
+  assert.deepEqual(decodeSetupPayload(encoded), {
+    gasApiUrl: 'https://script.google.com/macros/s/DEMO/exec',
+    googleClientId: '12345.apps.googleusercontent.com',
+  });
+  assert.equal(decodeSetupPayload('not-valid-base64!!!'), null);
+});
+
+

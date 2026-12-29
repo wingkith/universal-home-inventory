@@ -44,6 +44,54 @@ export function saveRuntimeConfig(cfg) {
   );
 }
 
+export function encodeSetupPayload(cfg) {
+  const json = JSON.stringify({
+    u: (cfg.gasApiUrl || '').trim(),
+    c: (cfg.googleClientId || '').trim(),
+  });
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeSetupPayload(encoded) {
+  try {
+    let b64 = String(encoded || '').replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4 !== 0) b64 += '=';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    const gasApiUrl = String(parsed.u || parsed.gasApiUrl || '').trim();
+    const googleClientId = String(parsed.c || parsed.googleClientId || '').trim();
+    if (!gasApiUrl || !googleClientId) return null;
+    return { gasApiUrl, googleClientId };
+  } catch {
+    return null;
+  }
+}
+
+export function applyConfigFromUrlHash() {
+  if (typeof window === 'undefined') return false;
+  const hash = window.location.hash || '';
+  const match = hash.match(/^#setup=([A-Za-z0-9_-]+)$/);
+  if (!match) return false;
+  const decoded = decodeSetupPayload(match[1]);
+  if (!decoded) return false;
+  saveRuntimeConfig(decoded);
+  if (window.history?.replaceState) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+  return true;
+}
+
+export function buildMagicSetupUrl(cfg = getRuntimeConfig()) {
+  if (!cfg.gasApiUrl || !cfg.googleClientId || typeof window === 'undefined') return '';
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return `${base}#setup=${encodeSetupPayload(cfg)}`;
+}
+
 export function getStoredMode() {
   return localStorage.getItem(STORAGE_KEYS.mode) || '';
 }
