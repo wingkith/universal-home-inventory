@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/dev-dist/
+
+# Private household data & backups (NEVER commit personal emails or inventory data to public repo!)
+data/
+*.xlsx
+*.xls
+*.csv
+
+# Environment variables & local secrets
+.env
+.env.local
+.env.*.local
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+.clasp.json
+gas/.clasp.json
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

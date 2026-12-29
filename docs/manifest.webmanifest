@@ -1,0 +1,20 @@
+{
+  "name": "家居物品存量系統 v2.0",
+  "short_name": "家居存量",
+  "description": "跨地點、多角色家居物資存量安全調配平台（PWA 離線版）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF8F4",
+  "theme_color": "#346E5A",
+  "lang": "zh-HK",
+  "icons": [
+    {
+      "src": "./icons/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
