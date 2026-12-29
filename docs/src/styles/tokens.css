@@ -1,25 +1,29 @@
-:root {
-  /* Warm Home Pantry Palette (HSL) */
+:root,
+:root[data-theme='light'] {
+  /* Default Scheme: Sage (Warm Home Pantry Linen) */
   --bg-canvas: hsl(40, 26%, 97%);
   --bg-surface: hsl(0, 0%, 100%);
   --bg-subtle: hsl(38, 22%, 93%);
-  --bg-hover: hsl(38, 20%, 90%);
+  --bg-hover: hsl(38, 20%, 89%);
+  --bg-topbar: hsla(40, 26%, 97%, 0.92);
+  --bg-nav-glass: hsla(0, 0%, 100%, 0.96);
 
   --text-primary: hsl(160, 18%, 14%);
   --text-secondary: hsl(160, 9%, 39%);
-  --text-muted: hsl(34, 8%, 54%);
+  --text-muted: hsl(34, 8%, 50%);
   --text-inverse: hsl(40, 30%, 98%);
 
   --border-hairline: hsl(36, 18%, 88%);
-  --border-strong: hsl(36, 15%, 78%);
+  --border-subtle: hsl(36, 20%, 93%);
+  --border-strong: hsl(36, 15%, 76%);
 
-  /* Primary: Deep Forest Sage */
   --brand: hsl(159, 36%, 32%);
   --brand-hover: hsl(159, 38%, 26%);
   --brand-soft: hsl(155, 30%, 93%);
+  --brand-soft-hover: hsl(155, 32%, 88%);
   --brand-soft-border: hsl(156, 26%, 80%);
 
-  /* Semantic Status */
+  /* Semantic Status (Light) */
   --ok-bg: hsl(152, 34%, 93%);
   --ok-text: hsl(156, 44%, 26%);
 
@@ -30,11 +34,16 @@
   --danger: hsl(6, 68%, 48%);
   --danger-hover: hsl(6, 72%, 41%);
   --danger-bg: hsl(6, 80%, 95%);
+  --danger-surface: hsl(6, 42%, 98.5%);
   --danger-text: hsl(6, 68%, 38%);
   --danger-border: hsl(6, 65%, 82%);
 
   --info-bg: hsl(204, 58%, 94%);
   --info-text: hsl(206, 56%, 32%);
+
+  --toast-bg: hsl(160, 18%, 14%);
+  --toast-text: hsl(40, 30%, 98%);
+  --backdrop-bg: hsla(160, 18%, 10%, 0.48);
 
   /* Typography */
   --font-sans: 'Noto Sans TC', 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang HK',
@@ -47,19 +56,207 @@
   --text-2xl: 1.65rem;
 
   /* Elevation */
-  --shadow-xs: 0 1px 2px hsla(160, 18%, 14%, 0.04);
-  --shadow-sm: 0 2px 8px hsla(160, 18%, 14%, 0.055), 0 1px 2px hsla(160, 18%, 14%, 0.035);
-  --shadow-md: 0 10px 28px hsla(160, 18%, 14%, 0.09), 0 2px 6px hsla(160, 18%, 14%, 0.04);
-  --shadow-sheet: 0 -6px 32px hsla(160, 18%, 14%, 0.14);
+  --shadow-xs: 0 1px 2px hsla(160, 18%, 14%, 0.045);
+  --shadow-sm: 0 2px 8px hsla(160, 18%, 14%, 0.06), 0 1px 2px hsla(160, 18%, 14%, 0.035);
+  --shadow-md: 0 10px 28px hsla(160, 18%, 14%, 0.1), 0 2px 6px hsla(160, 18%, 14%, 0.045);
+  --shadow-sheet: 0 -6px 32px hsla(160, 18%, 14%, 0.16);
 
-  /* Radii & Spacing */
+  /* Radii & Safe Areas */
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 22px;
   --radius-full: 999px;
 
-  --sidebar-width: 248px;
-  --bottom-nav-height: 68px;
+  --sidebar-width: 252px;
+  --rail-width: 84px;
+  --bottom-nav-height: 64px;
+  --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+/* ======================== DARK MODE BASE ======================== */
+
+:root[data-theme='dark'] {
+  --bg-canvas: hsl(160, 12%, 10%);
+  --bg-surface: hsl(160, 11%, 14%);
+  --bg-subtle: hsl(160, 10%, 19%);
+  --bg-hover: hsl(160, 10%, 24%);
+  --bg-topbar: hsla(160, 12%, 10%, 0.92);
+  --bg-nav-glass: hsla(160, 11%, 13%, 0.96);
+
+  --text-primary: hsl(40, 20%, 94%);
+  --text-secondary: hsl(36, 10%, 73%);
+  --text-muted: hsl(36, 7%, 56%);
+  --text-inverse: hsl(160, 20%, 10%);
+
+  --border-hairline: hsl(160, 9%, 24%);
+  --border-subtle: hsl(160, 9%, 20%);
+  --border-strong: hsl(160, 8%, 34%);
+
+  --brand: hsl(158, 44%, 52%);
+  --brand-hover: hsl(158, 48%, 45%);
+  --brand-soft: hsla(158, 44%, 52%, 0.16);
+  --brand-soft-hover: hsla(158, 44%, 52%, 0.24);
+  --brand-soft-border: hsla(158, 44%, 52%, 0.36);
+
+  --ok-bg: hsla(152, 46%, 44%, 0.18);
+  --ok-text: hsl(152, 58%, 68%);
+
+  --warn-bg: hsla(36, 86%, 50%, 0.16);
+  --warn-text: hsl(39, 92%, 72%);
+  --warn-border: hsla(36, 80%, 54%, 0.34);
+
+  --danger: hsl(6, 72%, 58%);
+  --danger-hover: hsl(6, 76%, 51%);
+  --danger-bg: hsla(6, 72%, 54%, 0.18);
+  --danger-surface: hsla(6, 46%, 34%, 0.14);
+  --danger-text: hsl(6, 88%, 74%);
+  --danger-border: hsla(6, 68%, 56%, 0.38);
+
+  --info-bg: hsla(204, 72%, 56%, 0.18);
+  --info-text: hsl(204, 86%, 75%);
+
+  --toast-bg: hsl(40, 22%, 92%);
+  --toast-text: hsl(160, 18%, 12%);
+  --backdrop-bg: hsla(0, 0%, 0%, 0.68);
+
+  --shadow-xs: 0 1px 2px hsla(0, 0%, 0%, 0.24);
+  --shadow-sm: 0 3px 10px hsla(0, 0%, 0%, 0.32);
+  --shadow-md: 0 12px 32px hsla(0, 0%, 0%, 0.46);
+  --shadow-sheet: 0 -8px 36px hsla(0, 0%, 0%, 0.56);
+}
+
+/* ======================== COLOUR SCHEMES (LIGHT) ======================== */
+
+:root[data-theme='light'][data-scheme='ocean'] {
+  --bg-canvas: hsl(210, 28%, 97%);
+  --bg-subtle: hsl(210, 22%, 93%);
+  --bg-hover: hsl(210, 20%, 89%);
+  --bg-topbar: hsla(210, 28%, 97%, 0.92);
+  --border-hairline: hsl(210, 18%, 88%);
+  --border-subtle: hsl(210, 20%, 93%);
+  --border-strong: hsl(210, 16%, 76%);
+  --brand: hsl(206, 58%, 36%);
+  --brand-hover: hsl(206, 62%, 30%);
+  --brand-soft: hsl(206, 54%, 93%);
+  --brand-soft-hover: hsl(206, 52%, 88%);
+  --brand-soft-border: hsl(206, 42%, 80%);
+}
+
+:root[data-theme='light'][data-scheme='terracotta'] {
+  --bg-canvas: hsl(28, 34%, 97%);
+  --bg-subtle: hsl(26, 26%, 93%);
+  --bg-hover: hsl(26, 24%, 89%);
+  --bg-topbar: hsla(28, 34%, 97%, 0.92);
+  --border-hairline: hsl(26, 20%, 88%);
+  --border-subtle: hsl(26, 22%, 93%);
+  --border-strong: hsl(26, 16%, 76%);
+  --brand: hsl(18, 56%, 40%);
+  --brand-hover: hsl(18, 60%, 33%);
+  --brand-soft: hsl(20, 62%, 94%);
+  --brand-soft-hover: hsl(20, 58%, 89%);
+  --brand-soft-border: hsl(20, 48%, 81%);
+}
+
+:root[data-theme='light'][data-scheme='amber'] {
+  --bg-canvas: hsl(44, 34%, 97%);
+  --bg-subtle: hsl(42, 28%, 92%);
+  --bg-hover: hsl(42, 24%, 88%);
+  --bg-topbar: hsla(44, 34%, 97%, 0.92);
+  --border-hairline: hsl(40, 20%, 87%);
+  --border-subtle: hsl(40, 22%, 92%);
+  --border-strong: hsl(40, 16%, 75%);
+  --brand: hsl(36, 72%, 37%);
+  --brand-hover: hsl(36, 76%, 31%);
+  --brand-soft: hsl(42, 76%, 93%);
+  --brand-soft-hover: hsl(42, 70%, 87%);
+  --brand-soft-border: hsl(39, 58%, 78%);
+}
+
+:root[data-theme='light'][data-scheme='rose'] {
+  --bg-canvas: hsl(350, 24%, 97.5%);
+  --bg-subtle: hsl(350, 20%, 93.5%);
+  --bg-hover: hsl(350, 18%, 89.5%);
+  --bg-topbar: hsla(350, 24%, 97.5%, 0.92);
+  --border-hairline: hsl(350, 16%, 88.5%);
+  --border-subtle: hsl(350, 18%, 93.5%);
+  --border-strong: hsl(350, 14%, 77%);
+  --brand: hsl(348, 42%, 44%);
+  --brand-hover: hsl(348, 46%, 37%);
+  --brand-soft: hsl(348, 46%, 94%);
+  --brand-soft-hover: hsl(348, 44%, 89%);
+  --brand-soft-border: hsl(348, 34%, 82%);
+}
+
+/* ======================== COLOUR SCHEMES (DARK) ======================== */
+
+:root[data-theme='dark'][data-scheme='ocean'] {
+  --bg-canvas: hsl(212, 20%, 10%);
+  --bg-surface: hsl(212, 18%, 14%);
+  --bg-subtle: hsl(212, 16%, 19%);
+  --bg-hover: hsl(212, 15%, 24%);
+  --bg-topbar: hsla(212, 20%, 10%, 0.92);
+  --bg-nav-glass: hsla(212, 18%, 13%, 0.96);
+  --border-hairline: hsl(212, 14%, 24%);
+  --border-subtle: hsl(212, 14%, 20%);
+  --border-strong: hsl(212, 12%, 34%);
+  --brand: hsl(204, 68%, 58%);
+  --brand-hover: hsl(204, 72%, 51%);
+  --brand-soft: hsla(204, 68%, 58%, 0.16);
+  --brand-soft-hover: hsla(204, 68%, 58%, 0.25);
+  --brand-soft-border: hsla(204, 68%, 58%, 0.36);
+}
+
+:root[data-theme='dark'][data-scheme='terracotta'] {
+  --bg-canvas: hsl(20, 14%, 10%);
+  --bg-surface: hsl(20, 12%, 14%);
+  --bg-subtle: hsl(20, 11%, 19%);
+  --bg-hover: hsl(20, 11%, 24%);
+  --bg-topbar: hsla(20, 14%, 10%, 0.92);
+  --bg-nav-glass: hsla(20, 12%, 13%, 0.96);
+  --border-hairline: hsl(20, 10%, 24%);
+  --border-subtle: hsl(20, 10%, 20%);
+  --border-strong: hsl(20, 10%, 34%);
+  --brand: hsl(20, 68%, 59%);
+  --brand-hover: hsl(20, 72%, 52%);
+  --brand-soft: hsla(20, 68%, 59%, 0.16);
+  --brand-soft-hover: hsla(20, 68%, 59%, 0.25);
+  --brand-soft-border: hsla(20, 68%, 59%, 0.36);
+}
+
+:root[data-theme='dark'][data-scheme='amber'] {
+  --bg-canvas: hsl(34, 15%, 10%);
+  --bg-surface: hsl(34, 13%, 14%);
+  --bg-subtle: hsl(34, 12%, 19%);
+  --bg-hover: hsl(34, 11%, 24%);
+  --bg-topbar: hsla(34, 15%, 10%, 0.92);
+  --bg-nav-glass: hsla(34, 13%, 13%, 0.96);
+  --border-hairline: hsl(34, 11%, 24%);
+  --border-subtle: hsl(34, 11%, 20%);
+  --border-strong: hsl(34, 10%, 34%);
+  --brand: hsl(38, 78%, 58%);
+  --brand-hover: hsl(38, 82%, 51%);
+  --brand-soft: hsla(38, 78%, 58%, 0.16);
+  --brand-soft-hover: hsla(38, 78%, 58%, 0.25);
+  --brand-soft-border: hsla(38, 78%, 58%, 0.36);
+}
+
+:root[data-theme='dark'][data-scheme='rose'] {
+  --bg-canvas: hsl(346, 14%, 10%);
+  --bg-surface: hsl(346, 12%, 14%);
+  --bg-subtle: hsl(346, 11%, 19%);
+  --bg-hover: hsl(346, 10%, 24%);
+  --bg-topbar: hsla(346, 14%, 10%, 0.92);
+  --bg-nav-glass: hsla(346, 12%, 13%, 0.96);
+  --border-hairline: hsl(346, 10%, 24%);
+  --border-subtle: hsl(346, 10%, 20%);
+  --border-strong: hsl(346, 9%, 34%);
+  --brand: hsl(348, 56%, 64%);
+  --brand-hover: hsl(348, 60%, 57%);
+  --brand-soft: hsla(348, 56%, 64%, 0.16);
+  --brand-soft-hover: hsla(348, 56%, 64%, 0.25);
+  --brand-soft-border: hsla(348, 56%, 64%, 0.36);
 }

@@ -346,3 +346,79 @@ export function renderBarcodeModal(modal) {
     </div>
   `;
 }
+
+export function renderAppearanceControls(themePrefs, modes, schemes) {
+  const isDark = themePrefs.effective === 'dark';
+  return `
+    <div>
+      <div class="field-label" style="margin-bottom:8px;">顯示模式（日間／夜間）</div>
+      <div class="theme-mode-grid">
+        ${modes
+          .map(
+            (m) => `
+            <button
+              type="button"
+              class="theme-mode-btn ${themePrefs.mode === m.id ? 'active' : ''}"
+              data-action="set-theme-mode"
+              data-mode="${esc(m.id)}"
+            >
+              <strong>${m.id === 'light' ? icon('sun', 15) : m.id === 'dark' ? icon('moon', 15) : icon('sparkles', 15)} ${esc(m.label)}</strong>
+              <span>${esc(m.desc)}</span>
+            </button>
+          `
+          )
+          .join('')}
+      </div>
+    </div>
+
+    <div>
+      <div class="field-label" style="margin-bottom:8px;">配色主題（Colour Scheme）</div>
+      <div class="scheme-grid">
+        ${schemes
+          .map((s) => {
+            const dot = isDark ? s.swatchDark : s.swatchLight;
+            return `
+              <button
+                type="button"
+                class="scheme-card ${themePrefs.scheme === s.id ? 'active' : ''}"
+                data-action="set-color-scheme"
+                data-scheme="${esc(s.id)}"
+              >
+                <span class="scheme-swatch" style="background:linear-gradient(135deg, ${s.swatchLight} 50%, ${s.swatchDark} 50%);box-shadow:0 0 0 2px ${themePrefs.scheme === s.id ? dot : 'transparent'};"></span>
+                <span class="scheme-meta">
+                  <strong>${esc(s.label)}</strong>
+                  <span>${esc(s.desc)}</span>
+                </span>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    </div>
+  `;
+}
+
+export function renderAppearanceModal(themePrefs, modes, schemes) {
+  return `
+    <div class="modal-backdrop" data-close-modal="1">
+      <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="appearance-modal-title">
+        <div class="modal-header">
+          <div>
+            <h2 id="appearance-modal-title">外觀與配色主題</h2>
+            <p class="panel-subtitle">支援日間／夜間模式與 5 款精選配色，設定會自動儲存在本機</p>
+          </div>
+          <button type="button" class="btn-icon btn-ghost" data-close-modal="1" aria-label="關閉">
+            ${icon('x', 18)}
+          </button>
+        </div>
+        <div class="modal-body">
+          ${renderAppearanceControls(themePrefs, modes, schemes)}
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" data-close-modal="1">完成</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+

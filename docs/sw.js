@@ -2,7 +2,7 @@
  * Service Worker — Offline-first app shell caching so the inventory & shopping list
  * open instantaneously even inside a basement supermarket with no mobile signal.
  */
-const CACHE_NAME = 'uhi-pwa-v2.0.0';
+const CACHE_NAME = 'uhi-pwa-v2.1.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -12,7 +12,9 @@ const APP_SHELL = [
   './src/styles/tokens.css',
   './src/styles/app.css',
   './src/app.js',
+  './src/views/modals.js',
   './src/lib/icons.js',
+  './src/lib/theme.js',
   './src/lib/domain.js',
   './src/lib/xlsxExport.js',
   './src/lib/api.js',

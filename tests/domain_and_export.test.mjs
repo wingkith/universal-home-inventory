@@ -162,3 +162,23 @@ test('all GAS .gs backend scripts parse cleanly in V8', () => {
     assert.doesNotThrow(() => new vm.Script(src, { filename: file }));
   }
 });
+
+test('theme preferences normalize modes and validate all 5 colour schemes', async () => {
+  const { COLOR_SCHEMES, normalizeThemePrefs, resolveEffectiveMode } = await import(
+    '../docs/src/lib/theme.js'
+  );
+  assert.equal(COLOR_SCHEMES.length, 5);
+  assert.deepEqual(normalizeThemePrefs({ mode: 'dark', scheme: 'ocean' }), {
+    mode: 'dark',
+    scheme: 'ocean',
+  });
+  assert.deepEqual(normalizeThemePrefs({ mode: 'invalid', scheme: 'unknown' }), {
+    mode: 'system',
+    scheme: 'sage',
+  });
+  assert.equal(resolveEffectiveMode('system', true), 'dark');
+  assert.equal(resolveEffectiveMode('system', false), 'light');
+  assert.equal(resolveEffectiveMode('light', true), 'light');
+  assert.equal(resolveEffectiveMode('dark', false), 'dark');
+});
+

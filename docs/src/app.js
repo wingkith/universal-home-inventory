@@ -28,9 +28,18 @@ import {
   getStockStatus,
 } from './lib/domain.js';
 import { icon } from './lib/icons.js';
+import {
+  COLOR_SCHEMES,
+  THEME_MODES,
+  applyThemeToDocument,
+  loadThemePrefs,
+  saveThemePrefs,
+} from './lib/theme.js';
 import { downloadJsonBackup, downloadXlsxBackup } from './lib/xlsxExport.js';
 import {
   esc,
+  renderAppearanceControls,
+  renderAppearanceModal,
   renderBarcodeModal,
   renderBatchRestockModal,
   renderItemModal,
@@ -60,6 +69,8 @@ const store = {
   toasts: [],
   // Shopping list planned buy qty map
   buyQtyDraft: {},
+  // Theme state (Day/Night/System + 5 colour schemes)
+  theme: applyThemeToDocument(loadThemePrefs()),
 };
 
 // Debounced Optimistic +/- queue (Improvement #3)
@@ -377,15 +388,26 @@ function mountGoogleSignInButton() {
 function renderLoginScreen() {
   const cfg = getRuntimeConfig();
   const isConfigured = !!(cfg.gasApiUrl && cfg.googleClientId);
+  const isDark = store.theme.effective === 'dark';
 
   return `
     <main class="login-shell">
       <section class="login-card">
-        <div class="login-head">
-          <div class="brand-mark"><img src="./icons/app-icon.svg" alt="家居物品存量系統" /></div>
-          <div>
-            <h1>家居物品存量系統 v2.0</h1>
-            <p>跨地點、雙人即時同步・GitHub Pages PWA ＋ Google Sheet</p>
+        <div class="login-top-bar">
+          <div class="login-head">
+            <div class="brand-mark"><img src="./icons/app-icon.svg" alt="家居物品存量系統" /></div>
+            <div>
+              <h1>家居物品存量系統 v2.0</h1>
+              <p>跨地點、雙人即時同步・GitHub Pages PWA ＋ Google Sheet</p>
+            </div>
+          </div>
+          <div style="display:flex;gap:4px;flex-shrink:0;">
+            <button type="button" class="btn-icon btn-ghost" data-action="toggle-day-night" title="${isDark ? '切換日間模式' : '切換夜間模式'}" aria-label="切換日夜間模式">
+              ${icon(isDark ? 'sun' : 'moon', 17)}
+            </button>
+            <button type="button" class="btn-icon btn-ghost" data-action="open-appearance" title="配色主題設定" aria-label="配色主題設定">
+              ${icon('palette', 17)}
+            </button>
           </div>
         </div>
 
@@ -443,6 +465,7 @@ function renderLoginScreen() {
         </div>
       </section>
     </main>
+    ${store.modal?.type === 'appearance' ? renderAppearanceModal(store.theme, THEME_MODES, COLOR_SCHEMES) : ''}
   `;
 }
 
@@ -983,6 +1006,16 @@ function renderSettingsView() {
     <section class="panel">
       <div class="panel-header">
         <div>
+          <h2 class="panel-title">外觀、日夜間模式與配色主題</h2>
+          <p class="panel-subtitle">個人裝置偏好即時套用並自動儲存（不會影響另一位使用者的外觀）</p>
+        </div>
+      </div>
+      ${renderAppearanceControls(store.theme, THEME_MODES, COLOR_SCHEMES)}
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
           <h2 class="panel-title">存放地點管理（防誤刪保護）</h2>
           <p class="panel-subtitle">仍有存貨的地點禁止直接刪除，避免誤清空屋企資料</p>
         </div>
@@ -1183,6 +1216,11 @@ function renderMainShell() {
   if (store.modal?.type === 'transfer') modalHtml = renderTransferModal(store.modal, store.data);
   if (store.modal?.type === 'templates') modalHtml = renderTemplateModal(store.modal, store.data);
   if (store.modal?.type === 'scanner') modalHtml = renderBarcodeModal(store.modal);
+  if (store.modal?.type === 'appearance') {
+    modalHtml = renderAppearanceModal(store.theme, THEME_MODES, COLOR_SCHEMES);
+  }
+
+  const isDark = store.theme.effective === 'dark';
 
   const navItems = [
     { id: 'inventory', label: '存貨', iconName: 'box', badge: 0 },
@@ -1196,7 +1234,7 @@ function renderMainShell() {
       <aside class="sidebar" aria-label="主導覽列">
         <div class="sidebar-brand">
           <div class="brand-mark"><img src="./icons/app-icon.svg" alt="" /></div>
-          <div>
+          <div class="sidebar-brand-text">
             <h1>${esc(settings.appName || '家居物品存量系統 v2.0')}</h1>
             <p>Google Sheet 即時同步</p>
           </div>
@@ -1206,8 +1244,8 @@ function renderMainShell() {
           ${navItems
             .map(
               (n) => `
-              <button type="button" class="sidebar-btn ${store.activeTab === n.id ? 'active' : ''}" data-nav="${n.id}">
-                <span class="sidebar-btn-left">${icon(n.iconName, 18)} ${n.label}</span>
+              <button type="button" class="sidebar-btn ${store.activeTab === n.id ? 'active' : ''}" data-nav="${n.id}" title="${n.label}">
+                <span class="sidebar-btn-left">${icon(n.iconName, 18)}<span>${n.label}</span></span>
                 ${n.badge > 0 ? `<span class="sidebar-count tabular">${n.badge}</span>` : ''}
               </button>
             `
@@ -1238,7 +1276,13 @@ function renderMainShell() {
           </div>
 
           <div class="topbar-right">
-            <span class="sync-chip ${syncClass}">${icon(syncIcon, 14)} ${esc(syncText)}</span>
+            <span class="sync-chip ${syncClass}" title="${esc(syncText)}">${icon(syncIcon, 14)}<span class="sync-chip-text">${esc(syncText)}</span></span>
+            <button type="button" class="btn-icon btn" data-action="toggle-day-night" title="${isDark ? '切換日間模式' : '切換夜間模式'}" aria-label="切換日夜間模式">
+              ${icon(isDark ? 'sun' : 'moon', 16)}
+            </button>
+            <button type="button" class="btn-icon btn" data-action="open-appearance" title="選擇配色主題" aria-label="選擇配色主題">
+              ${icon('palette', 16)}
+            </button>
             <button type="button" class="btn-icon btn" data-action="refresh" title="重新整理最新資料" aria-label="重新整理">
               ${icon('refresh', 16)}
             </button>
@@ -1333,7 +1377,25 @@ function bindEvents() {
     if (el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
 
     el.addEventListener('click', async () => {
-      if (act === 'toggle-login-config') {
+      if (act === 'toggle-day-night') {
+        const nextMode = store.theme.effective === 'dark' ? 'light' : 'dark';
+        store.theme = applyThemeToDocument(saveThemePrefs({ ...store.theme, mode: nextMode }));
+        render();
+        showToast(nextMode === 'dark' ? '已切換至夜間模式' : '已切換至日間模式', { duration: 2200 });
+      } else if (act === 'open-appearance') {
+        store.modal = { type: 'appearance' };
+        render();
+      } else if (act === 'set-theme-mode') {
+        const nextMode = el.getAttribute('data-mode') || 'system';
+        store.theme = applyThemeToDocument(saveThemePrefs({ ...store.theme, mode: nextMode }));
+        render();
+      } else if (act === 'set-color-scheme') {
+        const nextScheme = el.getAttribute('data-scheme') || 'sage';
+        store.theme = applyThemeToDocument(saveThemePrefs({ ...store.theme, scheme: nextScheme }));
+        const found = COLOR_SCHEMES.find((s) => s.id === nextScheme);
+        render();
+        if (found) showToast(`已套用「${found.label}」配色主題`, { duration: 2200 });
+      } else if (act === 'toggle-login-config') {
         store.showConfigPanel = !store.showConfigPanel;
         render();
       } else if (act === 'enter-demo') {
@@ -1677,6 +1739,17 @@ async function bootstrap() {
   // Register PWA Service Worker
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  // Follow OS light/dark changes automatically when mode === 'system'
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener?.('change', () => {
+      if (store.theme.mode === 'system') {
+        store.theme = applyThemeToDocument(store.theme);
+        render();
+      }
+    });
   }
 
   // Online / Offline listeners (Improvement #6)
