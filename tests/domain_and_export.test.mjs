@@ -196,4 +196,118 @@ test('magic setup link payload encodes and decodes GAS URL + Client ID cleanly',
   assert.equal(decodeSetupPayload('not-valid-base64!!!'), null);
 });
 
+test('multi-barcode helpers parse, serialize, deduplicate, and match brands cleanly', async () => {
+  const { parseBarcodes, serializeBarcodes, addBarcodeEntry, findItemByBarcode } = await import(
+    '../docs/src/lib/domain.js'
+  );
+
+  // Backward compatible with legacy single barcode
+  assert.deepEqual(parseBarcodes('4890008100308'), [{ code: '4890008100308', label: '' }]);
+
+  // Multi-brand add, dedupe, and label update
+  let list = addBarcodeEntry('4890008100308|李錦記頭抽', '4890001002347', '淘大金標');
+  list = addBarcodeEntry(list, '4890008100308', '李錦記特級鮮味生抽');
+  assert.equal(list.length, 2);
+  assert.equal(list[0].label, '李錦記特級鮮味生抽');
+
+  const serialized = serializeBarcodes(list);
+  assert.equal(serialized, '4890008100308|李錦記特級鮮味生抽\n4890001002347|淘大金標');
+  assert.deepEqual(parseBarcodes(serialized), list);
+
+  const items = [
+    { id: 'A', name: '豉油', barcode: serialized, archived: false },
+    { id: 'B', name: '油', barcode: '4891234567893|獅球嘜', archived: false },
+  ];
+  const hit = findItemByBarcode(items, '4890001002347');
+  assert.equal(hit?.item.id, 'A');
+  assert.equal(hit?.entry.label, '淘大金標');
+  assert.equal(findItemByBarcode(items, '9999999999999'), null);
+});
+
+test('offline EAN-13 (normal, upside-down, uneven shading) and EAN-8 ImageData decoding works accurately', async () => {
+  const { decodeEanFromImageData, isValidEanChecksum } = await import(
+    '../docs/src/lib/barcodeDecoder.js'
+  );
+
+  // Standard GS1 encoding tables to synthesize real retail barcode bitmaps
+  const L = [
+    '0001101', '0011001', '0010011', '0111101', '0100011',
+    '0110001', '0101111', '0111011', '0110111', '0001011',
+  ];
+  const G = [
+    '0100111', '0110011', '0011011', '0100001', '0011101',
+    '0111001', '0000101', '0010001', '0001001', '0010111',
+  ];
+  const R = [
+    '1110010', '1100110', '1101100', '1000010', '1011100',
+    '1001110', '1010000', '1000100', '1001000', '1110100',
+  ];
+  const PARITY = [
+    'LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG',
+    'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL',
+  ];
+
+  function encodeEan13Bits(code13) {
+    assert.ok(isValidEanChecksum(code13));
+    const p = PARITY[Number(code13[0])];
+    let bits = '000000000000101'; // quiet zone + start guard
+    for (let i = 0; i < 6; i++) {
+      const d = Number(code13[i + 1]);
+      bits += p[i] === 'L' ? L[d] : G[d];
+    }
+    bits += '01010'; // center guard
+    for (let i = 0; i < 6; i++) {
+      bits += R[Number(code13[i + 7])];
+    }
+    bits += '101000000000000'; // end guard + quiet zone
+    return bits;
+  }
+
+  function encodeEan8Bits(code8) {
+    assert.ok(isValidEanChecksum(code8));
+    let bits = '0000000000101';
+    for (let i = 0; i < 4; i++) bits += L[Number(code8[i])];
+    bits += '01010';
+    for (let i = 4; i < 8; i++) bits += R[Number(code8[i])];
+    bits += '1010000000000';
+    return bits;
+  }
+
+  function renderBitsToRgba(bits, modulePx = 4, height = 80, shaded = false) {
+    const width = bits.length * modulePx;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const bit = bits[Math.floor(x / modulePx)] === '1';
+        // Simulate curved-bottle uneven lighting gradient when shaded=true
+        const shade = shaded ? Math.round((x / width) * 70) : 0;
+        const lum = bit ? 22 + shade : 245 - Math.round(shade * 0.7);
+        const idx = (y * width + x) * 4;
+        data[idx] = lum;
+        data[idx + 1] = lum;
+        data[idx + 2] = lum;
+        data[idx + 3] = 255;
+      }
+    }
+    return { data, width, height };
+  }
+
+  // Test 1: Hong Kong EAN-13 (489 prefix) normal
+  const hkCode = '4890008100309';
+  assert.equal(decodeEanFromImageData(renderBitsToRgba(encodeEan13Bits(hkCode), 4, 80, false)), hkCode);
+
+  // Test 2: Hong Kong EAN-13 with uneven lighting / shadow across curved bottle
+  assert.equal(decodeEanFromImageData(renderBitsToRgba(encodeEan13Bits(hkCode), 5, 100, true)), hkCode);
+
+  // Test 3: Upside-down bottle (reversed scanline)
+  const jpCode = '4901515111150';
+  const reversedBits = encodeEan13Bits(jpCode).split('').reverse().join('');
+  assert.equal(decodeEanFromImageData(renderBitsToRgba(reversedBits, 4, 80, false)), jpCode);
+
+  // Test 4: EAN-8
+  const ean8 = '48912341';
+  assert.equal(decodeEanFromImageData(renderBitsToRgba(encodeEan8Bits(ean8), 4, 80, true)), ean8);
+});
+
+
 

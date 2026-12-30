@@ -1672,12 +1672,110 @@ textarea:focus-visible {
   opacity: 0.92;
 }
 
-.scanner-video {
+.scanner-stage {
+  position: relative;
   width: 100%;
   border-radius: var(--radius-md);
+  overflow: hidden;
   background: #111;
+}
+
+.scanner-video {
+  width: 100%;
+  display: block;
   aspect-ratio: 4 / 3;
   object-fit: cover;
+}
+
+.scanner-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: radial-gradient(transparent 45%, rgba(0, 0, 0, 0.35) 100%);
+}
+
+.scanner-reticle {
+  width: 82%;
+  height: 42%;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-radius: 12px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.scanner-laser {
+  width: 100%;
+  height: 2px;
+  background: #4ade80;
+  box-shadow: 0 0 10px #4ade80, 0 0 4px #22c55e;
+  animation: laserPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes laserPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.barcode-chip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.barcode-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  font-size: var(--text-xs);
+}
+
+.barcode-chip-code {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.barcode-chip-del {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+}
+
+.barcode-chip-del:hover {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.barcode-add-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+@media (max-width: 480px) {
+  .barcode-add-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 @keyframes fadeIn {

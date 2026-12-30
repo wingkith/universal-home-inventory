@@ -3,7 +3,13 @@
  * Cross-Location Transfer, HK Starter Templates, and Barcode Scanner.
  */
 
-import { CATEGORIES, COMMON_UNITS, HK_STARTER_TEMPLATES } from '../lib/domain.js';
+import {
+  CATEGORIES,
+  COMMON_UNITS,
+  HK_STARTER_TEMPLATES,
+  parseBarcodes,
+  serializeBarcodes,
+} from '../lib/domain.js';
 import { icon } from '../lib/icons.js';
 
 export function esc(str) {
@@ -30,6 +36,10 @@ export function renderItemModal(modal, state) {
     inShoppingList: false,
   };
 
+  const barcodeEntries =
+    Array.isArray(modal.barcodes) ? modal.barcodes : parseBarcodes(item.barcode);
+  const serializedBarcodes = serializeBarcodes(barcodeEntries);
+
   return `
     <div class="modal-backdrop" data-close-modal="1">
       <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="item-modal-title">
@@ -41,6 +51,8 @@ export function renderItemModal(modal, state) {
         </div>
         <form id="item-form" class="modal-body">
           <input type="hidden" name="id" value="${esc(item.id || '')}" />
+          <input type="hidden" name="barcode" id="f-item-barcode-serialized" value="${esc(serializedBarcodes)}" />
+
           <div class="field-group">
             <label class="field-label" for="f-item-name">物品名稱 *</label>
             <input id="f-item-name" class="field-input" name="name" required placeholder="例如：豉油、卷裝廁紙、洗潔精" value="${esc(item.name)}" />
@@ -95,10 +107,39 @@ export function renderItemModal(modal, state) {
           </div>
 
           <div class="field-group">
-            <label class="field-label" for="f-item-barcode">商品條碼（選填，掃碼快速搵貨）</label>
-            <div style="display:flex;gap:8px;">
-              <input id="f-item-barcode" class="field-input tabular" name="barcode" placeholder="例如：4890001001012" value="${esc(item.barcode)}" />
-              <button type="button" class="btn btn-soft" data-action="scan-into-item">${icon('scan', 16)} 掃碼</button>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <label class="field-label" for="f-new-barcode-code">
+                已綁定商品條碼（支援多個牌子・目前 ${barcodeEntries.length} 個）
+              </label>
+              <button type="button" class="btn btn-soft btn-sm" data-action="scan-into-item">
+                ${icon('scan', 14)} 鏡頭掃碼加入
+              </button>
+            </div>
+
+            ${
+              barcodeEntries.length > 0
+                ? `<div class="barcode-chip-list">
+                    ${barcodeEntries
+                      .map(
+                        (entry) => `
+                        <div class="barcode-chip">
+                          <span class="barcode-chip-code tabular">${esc(entry.code)}</span>
+                          ${entry.label ? `<span class="tag">${esc(entry.label)}</span>` : ''}
+                          <button type="button" class="barcode-chip-del" data-action="remove-item-barcode" data-code="${esc(entry.code)}" aria-label="移除條碼">
+                            ${icon('x', 13)}
+                          </button>
+                        </div>
+                      `
+                      )
+                      .join('')}
+                  </div>`
+                : `<div class="notice-box" style="padding:8px 11px;">尚未綁定條碼。你可以為同一項物品加入多個不同牌子的條碼（例如李錦記、淘大）。</div>`
+            }
+
+            <div class="barcode-add-row">
+              <input id="f-new-barcode-code" class="field-input tabular" placeholder="條碼數字（如 489...）" value="${esc(modal.draftBarcodeCode || '')}" />
+              <input id="f-new-barcode-label" class="field-input" placeholder="牌子／容量（選填）" value="${esc(modal.draftBarcodeLabel || '')}" />
+              <button type="button" class="btn btn-sm" data-action="add-item-barcode">${icon('plus', 14)} 加入</button>
             </div>
           </div>
 
@@ -327,21 +368,184 @@ export function renderBarcodeModal(modal) {
     <div class="modal-backdrop" data-close-modal="1">
       <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="scan-modal-title">
         <div class="modal-header">
-          <h2 id="scan-modal-title">條碼掃描／搜尋</h2>
+          <div>
+            <h2 id="scan-modal-title">條碼掃描（支援 iPhone / Android）</h2>
+            <p class="panel-subtitle">將條碼橫放對準中央綠線，距離約 10–20cm</p>
+          </div>
           <button type="button" class="btn-icon btn-ghost" data-close-modal="1" aria-label="關閉">
             ${icon('x', 18)}
           </button>
         </div>
         <div class="modal-body">
-          <video id="barcode-video" class="scanner-video" autoplay playsinline muted></video>
-          <div id="barcode-status" class="notice-box">
-            ${esc(modal.status || '正在啟動鏡頭偵測條碼（EAN-13 / EAN-8 / UPC / QR）…')}
+          <div class="scanner-stage">
+            <video id="barcode-video" class="scanner-video" autoplay playsinline muted></video>
+            <div class="scanner-overlay" aria-hidden="true">
+              <div class="scanner-reticle">
+                <div class="scanner-laser"></div>
+              </div>
+            </div>
           </div>
+
+          <div id="barcode-status" class="notice-box">
+            ${esc(modal.status || '正在啟動鏡頭並載入離線＋多格式條碼引擎…')}
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" id="barcode-torch-btn" class="btn btn-sm" data-action="toggle-torch" style="display:none;">
+              ${icon('zap', 15)} 補光燈
+            </button>
+            <label class="btn btn-soft btn-sm" style="cursor:pointer;flex:1;">
+              ${icon('camera', 15)} 影相／相簿辨識條碼（對焦更清晰）
+              <input type="file" id="barcode-photo-input" accept="image/*" capture="environment" hidden />
+            </label>
+          </div>
+
           <form id="manual-barcode-form" style="display:flex;gap:8px;">
             <input class="field-input tabular" name="barcode" placeholder="或直接輸入／貼上條碼數字" required />
             <button type="submit" class="btn btn-primary">確認條碼</button>
           </form>
         </div>
+      </div>
+    </div>
+  `;
+}
+
+export function renderScanResultModal(modal, state, isAdmin) {
+  const code = String(modal.code || '');
+  const activeItems = (state.items || []).filter((i) => !i.archived);
+  const locMap = Object.fromEntries((state.locations || []).map((l) => [l.id, l.name]));
+
+  if (modal.matchedItemId) {
+    const item = activeItems.find((i) => i.id === modal.matchedItemId);
+    if (!item) return '';
+    const locName = locMap[item.locationId] || '';
+    const entries = parseBarcodes(item.barcode);
+    const matchedEntry = entries.find((e) => e.code === code);
+
+    return `
+      <div class="modal-backdrop" data-close-modal="1">
+        <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="scan-hit-title">
+          <div class="modal-header">
+            <div>
+              <h2 id="scan-hit-title">掃描成功：${esc(item.name)}</h2>
+              <p class="panel-subtitle tabular">條碼 ${esc(code)}${matchedEntry?.label ? ` ・ 牌子：${esc(matchedEntry.label)}` : ''}</p>
+            </div>
+            <button type="button" class="btn-icon btn-ghost" data-close-modal="1" aria-label="關閉">
+              ${icon('x', 18)}
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="notice-box" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+              <div>
+                <div style="font-weight:700;font-size:1.05rem;color:var(--text-primary);">${esc(item.name)}</div>
+                <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">
+                  <span class="tag">${esc(locName)}</span>
+                  <span class="tag">${esc(item.category || '調味醬料')}</span>
+                  ${matchedEntry?.label ? `<span class="tag ok">${esc(matchedEntry.label)}</span>` : ''}
+                </div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:0.75rem;color:var(--text-muted);">目前存量</div>
+                <div class="tabular" style="font-size:1.6rem;font-weight:700;color:var(--brand);">${item.quantity}<span style="font-size:0.85rem;margin-left:2px;">${esc(item.unit)}</span></div>
+              </div>
+            </div>
+
+            ${
+              isAdmin
+                ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+                    <button type="button" class="btn btn-danger-soft" data-action="scan-quick-step" data-id="${esc(item.id)}" data-delta="-1" ${item.quantity <= 0 ? 'disabled' : ''}>
+                      −1 開用
+                    </button>
+                    <button type="button" class="btn btn-primary" data-action="scan-quick-step" data-id="${esc(item.id)}" data-delta="1">
+                      +1 入貨
+                    </button>
+                    <button type="button" class="btn btn-soft" data-action="scan-quick-step" data-id="${esc(item.id)}" data-delta="2">
+                      +2 補貨
+                    </button>
+                  </div>`
+                : `<div class="notice-box">你現正使用唯讀帳號，僅可查閱存量。</div>`
+            }
+          </div>
+          <div class="modal-footer">
+            ${
+              isAdmin
+                ? `<button type="button" class="btn" style="margin-right:auto;" data-action="open-edit-item" data-id="${esc(item.id)}">${icon('edit', 15)} 編輯物品</button>`
+                : ''
+            }
+            <button type="button" class="btn btn-soft" data-action="open-scanner">${icon('scan', 15)} 繼續掃描</button>
+            <button type="button" class="btn btn-primary" data-close-modal="1">完成</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Unmatched new barcode -> let user bind it as a new brand under an existing item OR create new item!
+  return `
+    <div class="modal-backdrop" data-close-modal="1">
+      <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="scan-new-title">
+        <div class="modal-header">
+          <div>
+            <h2 id="scan-new-title">偵測到新條碼</h2>
+            <p class="panel-subtitle tabular">條碼：${esc(code)}（尚未綁定任何物品）</p>
+          </div>
+          <button type="button" class="btn-icon btn-ghost" data-close-modal="1" aria-label="關閉">
+            ${icon('x', 18)}
+          </button>
+        </div>
+
+        ${
+          isAdmin
+            ? `
+              <form id="bind-barcode-form" class="modal-body">
+                <input type="hidden" name="code" value="${esc(code)}" />
+                <div class="notice-box">
+                  <strong>買咗新牌子？</strong>直接將呢個條碼加到現有物品下（每項物品可記錄多個牌子條碼），下次一掃即認得！
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="bind-target-item">綁定至現有物品 *</label>
+                  <select id="bind-target-item" class="field-select" name="itemId" required>
+                    ${activeItems
+                      .slice()
+                      .sort((a, b) => a.name.localeCompare(b.name, 'zh-HK'))
+                      .map(
+                        (it) =>
+                          `<option value="${esc(it.id)}">${esc(it.name)}（${esc(locMap[it.locationId] || '')}・現有 ${it.quantity}${esc(it.unit)}）</option>`
+                      )
+                      .join('')}
+                  </select>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="bind-brand-label">牌子／容量備註（選填）</label>
+                  <input id="bind-brand-label" class="field-input" name="label" placeholder="例如：李錦記特級鮮味生抽、刀嘜花生油" />
+                </div>
+
+                <label style="display:flex;align-items:center;gap:8px;font-size:0.875rem;cursor:pointer;">
+                  <input type="checkbox" name="incrementStock" checked />
+                  同時將此物品存量 <strong>+1</strong>（啱啱買返嚟即時入庫）
+                </label>
+              </form>
+              <div class="modal-footer">
+                <button type="button" class="btn" style="margin-right:auto;" data-action="create-item-from-scan" data-code="${esc(code)}">
+                  ${icon('plus', 15)} 改為建立全新物品
+                </button>
+                <button type="button" class="btn" data-close-modal="1">取消</button>
+                <button type="submit" form="bind-barcode-form" class="btn btn-primary" ${activeItems.length === 0 ? 'disabled' : ''}>
+                  ${icon('check', 15)} 綁定此牌子條碼
+                </button>
+              </div>
+            `
+            : `
+              <div class="modal-body">
+                <div class="notice-box">系統中未有條碼 <strong class="tabular">${esc(code)}</strong> 的記錄（唯讀帳號無法綁定新條碼）。</div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-primary" data-close-modal="1">關閉</button>
+              </div>
+            `
+        }
       </div>
     </div>
   `;

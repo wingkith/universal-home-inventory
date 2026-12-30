@@ -192,6 +192,10 @@ function migrateSheetSchema_(actor) {
     const userHeaders = ensureHeaders_(userSheet, USER_HEADERS);
     const locHeaders = ensureHeaders_(locSheet, LOCATION_HEADERS);
     const invHeaders = ensureHeaders_(invSheet, INVENTORY_HEADERS);
+    const barcodeColIdx = invHeaders.indexOf('Barcode');
+    if (barcodeColIdx !== -1) {
+      invSheet.getRange(2, barcodeColIdx + 1, Math.max(1, invSheet.getMaxRows() - 1), 1).setNumberFormat('@');
+    }
     ensureHeaders_(setSheet, SETTINGS_HEADERS);
     ensureHeaders_(logSheet, AUDIT_HEADERS);
 

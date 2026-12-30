@@ -24,11 +24,20 @@ import {
 import {
   CATEGORIES,
   HK_STARTER_TEMPLATES,
+  addBarcodeEntry,
   computeConsumptionAnalytics,
   computeShoppingList,
+  findItemByBarcode,
   getExpiryInfo,
   getStockStatus,
+  parseBarcodes,
+  serializeBarcodes,
 } from './lib/domain.js';
+import {
+  decodeBarcodeFromFile,
+  detectBarcodeFromCanvas,
+  loadZxingLibrary,
+} from './lib/barcodeDecoder.js';
 import { icon } from './lib/icons.js';
 import {
   COLOR_SCHEMES,
@@ -45,6 +54,7 @@ import {
   renderBarcodeModal,
   renderBatchRestockModal,
   renderItemModal,
+  renderScanResultModal,
   renderTemplateModal,
   renderTransferModal,
 } from './views/modals.js';
@@ -79,7 +89,8 @@ const store = {
 const pendingDeltas = new Map(); // itemId -> { itemId, delta, origQty }
 let debounceTimer = null;
 let scannerStream = null;
-let scannerRaf = null;
+let scannerTimer = null;
+let scannerTorchOn = false;
 
 function isAdmin() {
   return store.data?.user?.role === 'admin';
@@ -126,10 +137,11 @@ function renderToastsOnly() {
 }
 
 function stopBarcodeScanner() {
-  if (scannerRaf) {
-    cancelAnimationFrame(scannerRaf);
-    scannerRaf = null;
+  if (scannerTimer) {
+    clearInterval(scannerTimer);
+    scannerTimer = null;
   }
+  scannerTorchOn = false;
   if (scannerStream) {
     scannerStream.getTracks().forEach((tr) => tr.stop());
     scannerStream = null;
@@ -238,7 +250,48 @@ async function runMutation(action, payload, successMsg) {
   }
 }
 
-/* ======================== BARCODE SCANNER (Improvement #9) ======================== */
+/* ======================== BARCODE SCANNER (Hybrid iOS/Android + Multi-Barcode) ======================== */
+
+function playScanFeedback() {
+  try {
+    navigator.vibrate?.(70);
+  } catch {
+    // ignore
+  }
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 1046;
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    setTimeout(() => {
+      osc.stop();
+      ctx.close().catch(() => {});
+    }, 110);
+  } catch {
+    // Audio feedback is optional
+  }
+}
+
+async function toggleCameraTorch() {
+  const track = scannerStream?.getVideoTracks?.()[0];
+  if (!track) return;
+  try {
+    scannerTorchOn = !scannerTorchOn;
+    await track.applyConstraints({ advanced: [{ torch: scannerTorchOn }] });
+    const btn = document.getElementById('barcode-torch-btn');
+    if (btn) btn.classList.toggle('btn-primary', scannerTorchOn);
+  } catch {
+    scannerTorchOn = false;
+    showToast('此鏡頭不支援開啟補光燈');
+  }
+}
 
 async function startBarcodeScanner() {
   const video = document.getElementById('barcode-video');
@@ -246,43 +299,89 @@ async function startBarcodeScanner() {
   if (!video || !statusEl) return;
 
   if (!navigator.mediaDevices?.getUserMedia) {
-    statusEl.textContent = '此裝置瀏覽器不支援相機存取，請於下方直接輸入條碼。';
+    statusEl.textContent = '此瀏覽器不支援即時鏡頭，請使用下方「影相／相簿辨識條碼」或手動輸入。';
     return;
   }
 
   try {
     scannerStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
       audio: false,
     });
     video.srcObject = scannerStream;
     await video.play();
 
-    if ('BarcodeDetector' in window) {
-      const detector = new window.BarcodeDetector({
-        formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code'],
-      });
-      statusEl.textContent = '鏡頭已啟動：請將商品條碼對準畫面中央…';
-      const scanLoop = async () => {
-        if (!scannerStream) return;
-        try {
-          const codes = await detector.detect(video);
-          if (codes.length > 0 && codes[0].rawValue) {
-            handleBarcodeResult(codes[0].rawValue);
-            return;
-          }
-        } catch {
-          // ignore frame detection errors
-        }
-        scannerRaf = requestAnimationFrame(scanLoop);
-      };
-      scannerRaf = requestAnimationFrame(scanLoop);
-    } else {
-      statusEl.textContent =
-        '鏡頭已開啟，但此瀏覽器尚未內建原生條碼辨識（例如部分 iOS Safari 版本），請直接於下方輸入條碼。';
+    // Try continuous autofocus & detect torch support
+    const track = scannerStream.getVideoTracks()[0];
+    if (track?.getCapabilities) {
+      const caps = track.getCapabilities();
+      if (caps.focusMode?.includes?.('continuous')) {
+        track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+      }
+      if (caps.torch) {
+        const torchBtn = document.getElementById('barcode-torch-btn');
+        if (torchBtn) torchBtn.style.display = 'inline-flex';
+      }
     }
+
+    // Prepare Layer 1 (Native), Layer 2 (Built-in offline EAN), Layer 3 (ZXing async)
+    let nativeDetector = null;
+    if ('BarcodeDetector' in window) {
+      try {
+        nativeDetector = new window.BarcodeDetector({
+          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code'],
+        });
+      } catch {
+        nativeDetector = null;
+      }
+    }
+
+    let zxingReader = null;
+    loadZxingLibrary().then((ZXing) => {
+      if (ZXing && scannerStream) {
+        try {
+          zxingReader = new ZXing.MultiFormatReader();
+        } catch {
+          zxingReader = null;
+        }
+      }
+    });
+
+    statusEl.textContent =
+      '掃描引擎已就緒（支援 iPhone / Android 離線 EAN-13／EAN-8／UPC 及多格式條碼），請將條碼橫放對準綠線…';
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    let busy = false;
+
+    scannerTimer = setInterval(async () => {
+      if (!scannerStream || busy || video.readyState < 2 || !video.videoWidth) return;
+      busy = true;
+      try {
+        // Capture full frame scaled down to max 960px wide for fast, sharp decoding
+        const scale = Math.min(1, 960 / video.videoWidth);
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const hit = await detectBarcodeFromCanvas(canvas, nativeDetector, zxingReader);
+        if (hit && scannerStream) {
+          playScanFeedback();
+          handleBarcodeResult(hit);
+        }
+      } catch {
+        // ignore single-frame decode error
+      } finally {
+        busy = false;
+      }
+    }, 180);
   } catch {
-    statusEl.textContent = '未能取得相機權限，請改為手動輸入條碼。';
+    statusEl.textContent =
+      '未能開啟即時鏡頭，請點下方「影相／相簿辨識條碼」或直接手動輸入條碼數字。';
   }
 }
 
@@ -294,40 +393,28 @@ function handleBarcodeResult(code) {
   stopBarcodeScanner();
 
   if (targetMode) {
+    const updatedBarcodes = addBarcodeEntry(prevItemDraft?.barcodes || prevItemDraft?.barcode, clean, '');
     store.modal = {
       type: 'item',
-      item: { ...(prevItemDraft || {}), barcode: clean },
+      item: {
+        ...(prevItemDraft || {}),
+        barcode: serializeBarcodes(updatedBarcodes),
+      },
+      barcodes: updatedBarcodes,
       defaultLocationId: prevItemDraft?.locationId,
     };
     render();
-    showToast(`已填入條碼：${clean}`);
+    showToast(`已新增條碼 ${clean}（目前共 ${updatedBarcodes.length} 個條碼，可繼續掃描其他牌子）`);
     return;
   }
 
-  store.modal = null;
-  const match = store.data?.items.find((i) => !i.archived && i.barcode === clean);
-  if (match) {
-    store.activeTab = 'inventory';
-    store.selectedLocationId = 'ALL';
-    store.searchQuery = match.name;
-    render();
-    showToast(`找到對應物品：「${match.name}」`);
-  } else if (isAdmin()) {
-    store.modal = {
-      type: 'item',
-      prefillBarcode: clean,
-      defaultLocationId:
-        store.selectedLocationId !== 'ALL'
-          ? store.selectedLocationId
-          : store.data?.locations[0]?.id,
-    };
-    render();
-    showToast(`找不到條碼 ${clean}，已為你開啟新增物品視窗`);
-  } else {
-    store.searchQuery = clean;
-    render();
-    showToast(`系統中未有條碼 ${clean} 的物品`);
-  }
+  const hit = findItemByBarcode(store.data?.items || [], clean);
+  store.modal = {
+    type: 'scanResult',
+    code: clean,
+    matchedItemId: hit ? hit.item.id : null,
+  };
+  render();
 }
 
 /* ======================== GOOGLE SIGN-IN (GIS) ======================== */
@@ -691,6 +778,12 @@ function renderInventoryView() {
                         <div class="item-meta">
                           <span class="tag">${esc(locName)}</span>
                           <span class="tag">${esc(item.category || '調味醬料')}</span>
+                          ${(() => {
+                            const bcs = parseBarcodes(item.barcode);
+                            return bcs.length > 0
+                              ? `<span class="tag">${icon('scan', 11)} ${bcs.length} 個條碼</span>`
+                              : '';
+                          })()}
                           ${exp.status === 'ok' ? `<span>到期：${esc(exp.label)}</span>` : ''}
                         </div>
                         ${item.remarks ? `<p class="item-remarks">${esc(item.remarks)}</p>` : ''}
@@ -1246,6 +1339,9 @@ function renderMainShell() {
   if (store.modal?.type === 'transfer') modalHtml = renderTransferModal(store.modal, store.data);
   if (store.modal?.type === 'templates') modalHtml = renderTemplateModal(store.modal, store.data);
   if (store.modal?.type === 'scanner') modalHtml = renderBarcodeModal(store.modal);
+  if (store.modal?.type === 'scanResult') {
+    modalHtml = renderScanResultModal(store.modal, store.data, isAdmin());
+  }
   if (store.modal?.type === 'appearance') {
     modalHtml = renderAppearanceModal(store.theme, THEME_MODES, COLOR_SCHEMES);
   }
@@ -1555,12 +1651,90 @@ function bindEvents() {
         store.modal = { type: 'scanner', returnToItem: false };
         render();
         startBarcodeScanner();
+      } else if (act === 'toggle-torch') {
+        await toggleCameraTorch();
       } else if (act === 'scan-into-item') {
         const form = document.getElementById('item-form');
         const fd = form ? Object.fromEntries(new FormData(form).entries()) : {};
-        store.modal = { type: 'scanner', returnToItem: true, itemDraft: fd };
+        const currentBarcodes = Array.isArray(store.modal?.barcodes)
+          ? store.modal.barcodes
+          : parseBarcodes(fd.barcode);
+        store.modal = {
+          type: 'scanner',
+          returnToItem: true,
+          itemDraft: {
+            ...fd,
+            inShoppingList: fd.inShoppingList === 'on',
+            barcodes: currentBarcodes,
+          },
+        };
         render();
         startBarcodeScanner();
+      } else if (act === 'add-item-barcode') {
+        const form = document.getElementById('item-form');
+        const fd = form ? Object.fromEntries(new FormData(form).entries()) : {};
+        const codeInput = document.getElementById('f-new-barcode-code');
+        const labelInput = document.getElementById('f-new-barcode-label');
+        const codeVal = String(codeInput?.value || '').trim();
+        const labelVal = String(labelInput?.value || '').trim();
+        if (!codeVal) {
+          showToast('請先輸入或掃描條碼數字');
+          codeInput?.focus();
+          return;
+        }
+        const current = Array.isArray(store.modal?.barcodes)
+          ? store.modal.barcodes
+          : parseBarcodes(fd.barcode);
+        const updated = addBarcodeEntry(current, codeVal, labelVal);
+        store.modal = {
+          ...store.modal,
+          item: {
+            ...(store.modal?.item || {}),
+            ...fd,
+            inShoppingList: fd.inShoppingList === 'on',
+            barcode: serializeBarcodes(updated),
+          },
+          barcodes: updated,
+          draftBarcodeCode: '',
+          draftBarcodeLabel: '',
+        };
+        render();
+      } else if (act === 'remove-item-barcode') {
+        const form = document.getElementById('item-form');
+        const fd = form ? Object.fromEntries(new FormData(form).entries()) : {};
+        const targetCode = el.getAttribute('data-code');
+        const current = Array.isArray(store.modal?.barcodes)
+          ? store.modal.barcodes
+          : parseBarcodes(fd.barcode);
+        const updated = current.filter((e) => e.code !== targetCode);
+        store.modal = {
+          ...store.modal,
+          item: {
+            ...(store.modal?.item || {}),
+            ...fd,
+            inShoppingList: fd.inShoppingList === 'on',
+            barcode: serializeBarcodes(updated),
+          },
+          barcodes: updated,
+        };
+        render();
+      } else if (act === 'scan-quick-step') {
+        const id = el.getAttribute('data-id');
+        const delta = Number(el.getAttribute('data-delta'));
+        queueStockStep(id, delta);
+      } else if (act === 'create-item-from-scan') {
+        const code = el.getAttribute('data-code') || '';
+        const list = addBarcodeEntry([], code, '');
+        store.modal = {
+          type: 'item',
+          prefillBarcode: code,
+          barcodes: list,
+          defaultLocationId:
+            store.selectedLocationId !== 'ALL'
+              ? store.selectedLocationId
+              : store.data.locations[0]?.id,
+        };
+        render();
       } else if (act === 'buy-one-shopping') {
         const id = el.getAttribute('data-id');
         const it = store.data.items.find((i) => i.id === id);
@@ -1674,6 +1848,16 @@ function bindEvents() {
   document.getElementById('item-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    // Include any barcode currently typed in the quick-add input even if user forgot to click "+ 加入"
+    let entries = Array.isArray(store.modal?.barcodes)
+      ? store.modal.barcodes
+      : parseBarcodes(fd.get('barcode'));
+    const pendingCode = String(document.getElementById('f-new-barcode-code')?.value || '').trim();
+    const pendingLabel = String(document.getElementById('f-new-barcode-label')?.value || '').trim();
+    if (pendingCode) {
+      entries = addBarcodeEntry(entries, pendingCode, pendingLabel);
+    }
+
     const payload = {
       id: fd.get('id') || undefined,
       name: String(fd.get('name') || '').trim(),
@@ -1683,12 +1867,63 @@ function bindEvents() {
       unit: String(fd.get('unit') || '').trim(),
       minStock: Number(fd.get('minStock') || 1),
       earliestExpiryDate: String(fd.get('earliestExpiryDate') || ''),
-      barcode: String(fd.get('barcode') || '').trim(),
+      barcode: serializeBarcodes(entries),
       remarks: String(fd.get('remarks') || '').trim(),
       inShoppingList: fd.get('inShoppingList') === 'on',
     };
     closeModal();
     await runMutation('upsertItem', { item: payload }, payload.id ? `已更新「${payload.name}」` : `已新增「${payload.name}」`);
+  });
+
+  document.getElementById('barcode-photo-input')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const statusEl = document.getElementById('barcode-status');
+    if (statusEl) statusEl.textContent = '正在分析相片中的條碼…';
+    try {
+      const code = await decodeBarcodeFromFile(file);
+      if (code) {
+        playScanFeedback();
+        handleBarcodeResult(code);
+      } else {
+        if (statusEl) {
+          statusEl.textContent = '相片中未偵測到清晰條碼，請移近少少重新對焦影相或手動輸入。';
+        }
+        showToast('未能從相片辨識條碼，請再試一次');
+      }
+    } catch {
+      if (statusEl) statusEl.textContent = '讀取相片失敗，請重試或手動輸入條碼。';
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  document.getElementById('bind-barcode-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const code = String(fd.get('code') || '').trim();
+    const itemId = String(fd.get('itemId') || '');
+    const label = String(fd.get('label') || '').trim();
+    const incrementStock = fd.get('incrementStock') === 'on';
+
+    const target = store.data?.items.find((i) => i.id === itemId);
+    if (!target) return;
+
+    const updatedBarcodes = addBarcodeEntry(target.barcode, code, label);
+    const nextQty = incrementStock ? Number(target.quantity || 0) + 1 : Number(target.quantity || 0);
+    const updatedPayload = {
+      ...target,
+      quantity: nextQty,
+      barcode: serializeBarcodes(updatedBarcodes),
+    };
+    closeModal();
+    await runMutation(
+      'upsertItem',
+      { item: updatedPayload },
+      incrementStock
+        ? `已綁定新牌子條碼至「${target.name}」並入庫 +1（目前共 ${updatedBarcodes.length} 個條碼）`
+        : `已綁定新牌子條碼至「${target.name}」（目前共 ${updatedBarcodes.length} 個條碼）`
+    );
   });
 
   document.getElementById('transfer-form')?.addEventListener('submit', async (e) => {

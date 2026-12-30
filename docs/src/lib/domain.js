@@ -86,6 +86,88 @@ export function getStockStatus(item, defaultMinStock = 1) {
   return 'ok';
 }
 
+/**
+ * Multi-barcode helpers (100% backward-compatible with single-barcode strings in Google Sheets).
+ * Format stored in sheet cell: one entry per line as `CODE` or `CODE|BrandLabel`.
+ */
+export function parseBarcodes(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    const out = [];
+    const seen = new Set();
+    for (const item of raw) {
+      const code = String(item?.code ?? item ?? '').trim();
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      out.push({ code, label: String(item?.label || '').trim() });
+    }
+    return out;
+  }
+
+  const str = String(raw).trim();
+  if (!str) return [];
+
+  // Support JSON array if ever stored as JSON
+  if (str.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) return parseBarcodes(parsed);
+    } catch {
+      // Fall through to delimiter parsing
+    }
+  }
+
+  const parts = str
+    .split(/[\r\n,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const out = [];
+  const seen = new Set();
+  for (const part of parts) {
+    const sepIdx = part.indexOf('|');
+    const code = (sepIdx !== -1 ? part.slice(0, sepIdx) : part).trim();
+    const label = (sepIdx !== -1 ? part.slice(sepIdx + 1) : '').trim();
+    if (!code || seen.has(code)) continue;
+    seen.add(code);
+    out.push({ code, label });
+  }
+  return out;
+}
+
+export function serializeBarcodes(entries) {
+  const clean = parseBarcodes(entries);
+  return clean
+    .map((e) => (e.label ? `${e.code}|${e.label.replace(/[\r\n|]+/g, ' ').trim()}` : e.code))
+    .join('\n');
+}
+
+export function addBarcodeEntry(existingRaw, code, label = '') {
+  const cleanCode = String(code || '').trim();
+  if (!cleanCode) return parseBarcodes(existingRaw);
+  const cleanLabel = String(label || '').replace(/[\r\n|]+/g, ' ').trim();
+  const list = parseBarcodes(existingRaw);
+  const idx = list.findIndex((e) => e.code === cleanCode);
+  if (idx !== -1) {
+    if (cleanLabel) list[idx] = { code: cleanCode, label: cleanLabel };
+  } else {
+    list.push({ code: cleanCode, label: cleanLabel });
+  }
+  return list;
+}
+
+export function findItemByBarcode(items, scannedCode) {
+  const target = String(scannedCode || '').trim();
+  if (!target) return null;
+  for (const item of items || []) {
+    if (item.archived) continue;
+    const entries = parseBarcodes(item.barcode);
+    const hit = entries.find((e) => e.code === target);
+    if (hit) return { item, entry: hit };
+  }
+  return null;
+}
+
 export function getExpiryInfo(expiryDateStr, warnDays = 30, nowDate = new Date()) {
   if (!expiryDateStr || !/^\d{4}-\d{2}-\d{2}/.test(expiryDateStr)) {
     return { status: 'none', daysLeft: null, label: '' };
@@ -355,7 +437,7 @@ export function createSafeDemoData(role = 'admin') {
       { id: 'LOC_DEMO_3', name: '廳高身櫃：右', createdAt: '2026-06-28T12:22:25Z', icon: 'cabinet', sortOrder: 3, archived: false },
     ],
     items: [
-      { id: 'DEMO_1', locationId: 'LOC_DEMO_1', name: '生抽（示範）', quantity: 4, unit: '枝', category: '調味醬料', minStock: 2, earliestExpiryDate: addDays(120), remarks: '低鹽頭抽', inShoppingList: false, barcode: '4890001001012', photoUrl: '', archived: false, archivedAt: '', updatedAt: now.toISOString(), updatedBy: 'member-a@example.com' },
+      { id: 'DEMO_1', locationId: 'LOC_DEMO_1', name: '生抽（示範）', quantity: 4, unit: '枝', category: '調味醬料', minStock: 2, earliestExpiryDate: addDays(120), remarks: '低鹽頭抽', inShoppingList: false, barcode: '4890008100308|李錦記頭抽\n4890001002347|淘大金標生抽', photoUrl: '', archived: false, archivedAt: '', updatedAt: now.toISOString(), updatedBy: 'member-a@example.com' },
       { id: 'DEMO_2', locationId: 'LOC_DEMO_1', name: '煮食油（示範）', quantity: 2, unit: '枝', category: '糧油乾貨', minStock: 2, earliestExpiryDate: addDays(22), remarks: '花生油 900ml', inShoppingList: false, barcode: '', photoUrl: '', archived: false, archivedAt: '', updatedAt: now.toISOString(), updatedBy: 'member-b@example.com' },
       { id: 'DEMO_3', locationId: 'LOC_DEMO_1', name: '蠔油（示範）', quantity: 1, unit: '樽', category: '調味醬料', minStock: 1, earliestExpiryDate: addDays(5), remarks: '快將到期，優先使用', inShoppingList: false, barcode: '', photoUrl: '', archived: false, archivedAt: '', updatedAt: now.toISOString(), updatedBy: 'member-a@example.com' },
       { id: 'DEMO_4', locationId: 'LOC_DEMO_1', name: '茄汁（示範）', quantity: 0, unit: '樽', category: '調味醬料', minStock: 1, earliestExpiryDate: '', remarks: '已用完，自動入購物清單', inShoppingList: true, barcode: '', photoUrl: '', archived: false, archivedAt: '', updatedAt: now.toISOString(), updatedBy: 'member-b@example.com' },
